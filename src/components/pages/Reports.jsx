@@ -118,6 +118,30 @@ const Reports = () => {
     URL.revokeObjectURL(url);
   };
 
+  // Custom Tooltip for Pie Charts - with colored background
+  const PieCustomTooltip = ({ active, payload }) => {
+    if (active && payload && payload.length) {
+      const itemColor = payload[0].payload.color;
+      return (
+        <div 
+          className="rounded-lg p-3 shadow-lg"
+          style={{ 
+            backgroundColor: itemColor
+          }}
+        >
+          <p className="text-sm font-medium text-white">
+            {payload[0].name}
+          </p>
+          <p className="text-sm text-white/90">
+            {payload[0].value} {payload[0].name.toLowerCase()}
+          </p>
+        </div>
+      );
+    }
+    return null;
+  };
+
+  // Custom Tooltip for other charts
   const CustomTooltip = ({ active, payload }) => {
     if (active && payload && payload.length) {
       return (
@@ -147,7 +171,7 @@ const Reports = () => {
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2 ml-5">
             Reports & Analytics
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
@@ -260,6 +284,8 @@ const Reports = () => {
         </Card>
       </div>
 
+
+      {/* Graph */}
       {/* Charts Row 1 */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Task Completion Trend */}
@@ -310,12 +336,21 @@ const Reports = () => {
                 outerRadius={100}
                 fill="#8884d8"
                 dataKey="value"
+                style={{ outline: 'none' }}
               >
                 {projectStatusData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.color} />
+                  <Cell 
+                    key={`cell-${index}`} 
+                    fill={entry.color}
+                    style={{ outline: 'none' }}
+                  />
                 ))}
               </Pie>
-              <Tooltip content={<CustomTooltip />} />
+              <Tooltip 
+                content={<PieCustomTooltip />}
+                wrapperStyle={{ outline: 'none' }}
+                cursor={false}
+              />
             </PieChart>
           </ResponsiveContainer>
         </Card>

@@ -1,6 +1,7 @@
 import { STORAGE_KEYS, PROJECT_STATUS } from '@config/constants';
 import { getFromStorage, setToStorage } from '@utils/storage';
 import { generateId } from '@utils/helpers';
+import { getAllUsers } from './user.service';
 
 /**
  * Get all projects
@@ -34,6 +35,7 @@ export const createProject = (projectData) => {
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     completionPercentage: 0,
+    teamMembers: projectData.teamMembers || [],
   };
   
   projects.push(newProject);
@@ -142,4 +144,60 @@ export const getProjectStatistics = () => {
     completed: projects.filter(p => p.status === PROJECT_STATUS.COMPLETED).length,
     archived: projects.filter(p => p.status === PROJECT_STATUS.ARCHIVED).length,
   };
+};
+
+/**
+ * Get team members for a project
+ * @param {string} projectId - Project ID
+ * @returns {Array} Array of user objects
+ */
+export const getProjectTeamMembers = (projectId) => {
+  const project = getProjectById(projectId);
+  if (!project || !project.teamMembers || project.teamMembers.length === 0) {
+    return [];
+  }
+
+  // Get user details for each team member ID
+  const users = getAllUsers();
+  return project.teamMembers
+    .map(memberId => users.find(user => user.id === memberId))
+    .filter(Boolean); // Remove any undefined values
+};
+
+/**
+ * Add team member to project
+ * @param {string} projectId - Project ID
+ * @param {string} userId - User ID
+ * @returns {Object|null} Updated project
+ */
+export const addTeamMemberToProject = (projectId, userId) => {
+  const project = getProjectById(projectId);
+  if (!project) {
+    return null;
+  }
+
+  const teamMembers = project.teamMembers || [];
+  
+  if (!teamMembers.includes(userId)) {
+    teamMembers.push(userId);
+    return updateProject(projectId, { teamMembers });
+  }
+
+  return project;
+};
+
+/**
+ * Remove team member from project
+ * @param {string} projectId - Project ID
+ * @param {string} userId - User ID
+ * @returns {Object|null} Updated project
+ */
+export const removeTeamMemberFromProject = (projectId, userId) => {
+  const project = getProjectById(projectId);
+  if (!project) {
+    return null;
+  }
+
+  const teamMembers = (project.teamMembers || []).filter(id => id !== userId);
+  return updateProject(projectId, { teamMembers });
 };

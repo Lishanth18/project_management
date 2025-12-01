@@ -8,3 +8,6 @@ export { default as TaskDetail } from './TaskDetail';
 export { default as KanbanBoard } from './KanbanBoard';
 export { default as Team } from './Team';
 export { default as Reports } from './Reports';
+export { default as Profile } from './Profile';
+export { default as Settings } from './Settings';
+export { default as ProjectDashboard } from './ProjectDashboard';

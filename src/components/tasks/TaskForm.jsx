@@ -1,7 +1,5 @@
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
 import { Input, Textarea, Select, Button } from '@components/common';
-import { taskSchema } from '@utils/validations';
 import { 
   TASK_STATUS, 
   TASK_STATUS_LABELS, 
@@ -11,7 +9,7 @@ import {
 import { getAllProjects } from '@services/project.service';
 import { getAllUsers } from '@services/user.service';
 
-const TaskForm = ({ task, onSubmit, onCancel, isSubmitting = false }) => {
+const TaskForm = ({ task, onSubmit, onCancel, isSubmitting = false, defaultProjectId = null }) => {
   const projects = getAllProjects();
   const users = getAllUsers();
   
@@ -20,19 +18,37 @@ const TaskForm = ({ task, onSubmit, onCancel, isSubmitting = false }) => {
     handleSubmit,
     formState: { errors },
   } = useForm({
-    resolver: zodResolver(taskSchema),
     defaultValues: task || {
       title: '',
       description: '',
       status: TASK_STATUS.TODO,
       priority: PRIORITY.MEDIUM,
-      projectId: '',
+      projectId: defaultProjectId || '',
       assigneeId: '',
       dueDate: '',
-      estimatedHours: '',
-      tags: [],
+      estimatedHours: 0,
     },
   });
+
+  const handleFormSubmit = (data) => {
+    console.log('Form submitted with data:', data);
+    
+    // Clean up the data
+    const cleanData = {
+      title: data.title,
+      description: data.description || '',
+      status: data.status,
+      priority: data.priority,
+      projectId: data.projectId,
+      assigneeId: data.assigneeId || null,
+      dueDate: data.dueDate || null,
+      estimatedHours: parseFloat(data.estimatedHours) || 0,
+      tags: [],
+    };
+    
+    console.log('Submitting clean data:', cleanData);
+    onSubmit(cleanData);
+  };
 
   const statusOptions = Object.values(TASK_STATUS).map(status => ({
     value: status,
@@ -58,95 +74,111 @@ const TaskForm = ({ task, onSubmit, onCancel, isSubmitting = false }) => {
   ];
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+    <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-6">
       {/* Task Title */}
-      <Input
-        label="Task Title"
-        {...register('title')}
-        error={errors.title?.message}
-        placeholder="Enter task title"
-      />
+      <div>
+        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+          Task Title <span className="text-red-500">*</span>
+        </label>
+        <Input
+          {...register('title', { required: 'Title is required' })}
+          error={errors.title?.message}
+          placeholder="Enter task title"
+          autoFocus
+        />
+      </div>
 
       {/* Description */}
-      <Textarea
-        label="Description"
-        {...register('description')}
-        error={errors.description?.message}
-        placeholder="Enter task description (optional)"
-        rows={4}
-      />
+      <div>
+        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+          Description
+        </label>
+        <Textarea
+          {...register('description')}
+          error={errors.description?.message}
+          placeholder="Enter task description (optional)"
+          rows={4}
+        />
+      </div>
 
       {/* Project and Assignee */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Select
-          label="Project"
-          {...register('projectId')}
-          error={errors.projectId?.message}
-          options={projectOptions}
-          placeholder="Select a project"
-        />
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            Project <span className="text-red-500">*</span>
+          </label>
+          <Select
+            {...register('projectId', { required: 'Project is required' })}
+            error={errors.projectId?.message}
+            options={projectOptions}
+            placeholder="Select a project"
+            disabled={defaultProjectId !== null}
+          />
+        </div>
 
-        <Select
-          label="Assignee"
-          {...register('assigneeId')}
-          error={errors.assigneeId?.message}
-          options={assigneeOptions}
-        />
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            Assignee
+          </label>
+          <Select
+            {...register('assigneeId')}
+            error={errors.assigneeId?.message}
+            options={assigneeOptions}
+          />
+        </div>
       </div>
 
       {/* Status and Priority */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Select
-          label="Status"
-          {...register('status')}
-          error={errors.status?.message}
-          options={statusOptions}
-        />
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            Status
+          </label>
+          <Select
+            {...register('status')}
+            error={errors.status?.message}
+            options={statusOptions}
+          />
+        </div>
 
-        <Select
-          label="Priority"
-          {...register('priority')}
-          error={errors.priority?.message}
-          options={priorityOptions}
-        />
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            Priority
+          </label>
+          <Select
+            {...register('priority')}
+            error={errors.priority?.message}
+            options={priorityOptions}
+          />
+        </div>
       </div>
 
       {/* Due Date and Estimated Hours */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Input
-          label="Due Date"
-          type="date"
-          {...register('dueDate')}
-          error={errors.dueDate?.message}
-        />
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            Due Date
+          </label>
+          <Input
+            type="date"
+            {...register('dueDate')}
+            error={errors.dueDate?.message}
+          />
+        </div>
 
-        <Input
-          label="Estimated Hours"
-          type="number"
-          step="0.5"
-          min="0"
-          {...register('estimatedHours', { valueAsNumber: true })}
-          error={errors.estimatedHours?.message}
-          placeholder="0"
-        />
-      </div>
-
-      {/* Tags */}
-      <div>
-        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-          Tags
-        </label>
-        <Input
-          {...register('tags')}
-          placeholder="Enter tags separated by commas (e.g., frontend, bug, urgent)"
-          helperText="Separate multiple tags with commas"
-          containerClassName="mb-0"
-        />
-        {errors.tags && (
-          <p className="mt-1 text-sm text-red-600 dark:text-red-400">
-            {errors.tags.message}
-          </p>
-        )}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            Estimated Hours
+          </label>
+          <Input
+            type="number"
+            step="0.5"
+            min="0"
+            {...register('estimatedHours')}
+            error={errors.estimatedHours?.message}
+            placeholder="0"
+          />
+        </div>
       </div>
 
       {/* Form Actions */}

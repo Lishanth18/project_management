@@ -7,22 +7,17 @@ const Layout = () => {
   const { sidebarOpen } = useApp();
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
-      {/* Navbar - Fixed at top */}
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex flex-col">
+      {/* Navbar */}
       <Navbar />
 
-      <div className="flex pt-16">
-        {/* Sidebar - Fixed position */}
+      <div className="flex flex-1 min-h-0">
+        {/* Sidebar */}
         <Sidebar />
 
-        {/* Main Content - Adjusts based on sidebar state */}
-        <main
-          className={`
-            flex-1 transition-all duration-300
-            ${sidebarOpen ? 'ml-64' : 'ml-0'}
-          `}
-        >
-          <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
+        {/* Main Content */}
+        <main className="flex-1 min-h-0">
+          <div className="h-full p-4 sm:p-6 lg:p-8">
             <Outlet />
           </div>
         </main>

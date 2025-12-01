@@ -16,9 +16,12 @@ import { getAllProjects } from '@services/project.service';
 import { getAllUsers } from '@services/user.service';
 import KanbanColumn from '@components/kanban/KanbanColumn';
 import KanbanCard from '@components/kanban/KanbanCard';
-import { Button, Select, Loading } from '@components/common';
+import { Button, Select, Loading, Modal } from '@components/common';
+import { TaskForm } from '@components/tasks';
 import { TASK_STATUS, TASK_STATUS_LABELS } from '@config/constants';
 import toast from 'react-hot-toast';
+import { generateId } from '@utils/helpers';
+import { taskDB } from '@services/indexedDB.service';
 
 const KanbanBoard = () => {
   const { 
@@ -35,6 +38,9 @@ const KanbanBoard = () => {
   const [assigneeFilter, setAssigneeFilter] = useState('');
   const [activeId, setActiveId] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [selectedStatus, setSelectedStatus] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -191,6 +197,50 @@ const KanbanBoard = () => {
     stopDraggingTask();
   };
 
+  // Handle create task for specific column
+  const handleCreateTask = (status) => {
+    setSelectedStatus(status);
+    setIsCreateModalOpen(true);
+  };
+
+  const handleSubmitTask = async (data) => {
+    try {
+      setIsSubmitting(true);
+      
+      // Process tags if they're a string
+      const processedData = {
+        ...data,
+        status: selectedStatus, // Set the status based on which column was clicked
+        tags: typeof data.tags === 'string' 
+          ? data.tags.split(',').map(tag => tag.trim()).filter(Boolean)
+          : data.tags || [],
+      };
+
+      const newTask = {
+        id: generateId(),
+        ...processedData,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        comments: [],
+        timeSpent: 0,
+      };
+
+      await taskDB.add(newTask);
+      await refreshTasks();
+      
+      setIsCreateModalOpen(false);
+      setSelectedStatus(null);
+      
+      const columnLabel = columns.find(col => col.id === selectedStatus)?.label;
+      toast.success(`Task added to ${columnLabel}!`);
+    } catch (error) {
+      console.error('Error creating task:', error);
+      toast.error('Failed to create task');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const projects = getAllProjects();
   const users = getAllUsers();
 
@@ -233,7 +283,10 @@ const KanbanBoard = () => {
         <Button
           variant="primary"
           leftIcon={<Plus className="w-5 h-5" />}
-          onClick={() => window.location.href = '/tasks/new'}
+          onClick={() => {
+            setSelectedStatus(TASK_STATUS.TODO);
+            setIsCreateModalOpen(true);
+          }}
         >
           New Task
         </Button>
@@ -290,6 +343,7 @@ const KanbanBoard = () => {
               tasks={getTasksByStatus(column.id)}
               color={column.color}
               onDoubleClickDrop={handleDoubleClickDrop}
+              onCreateTask={handleCreateTask}
             />
           ))}
         </div>
@@ -327,6 +381,26 @@ const KanbanBoard = () => {
           </p>
         </div>
       )}
+
+      {/* Create Task Modal */}
+      <Modal
+        isOpen={isCreateModalOpen}
+        onClose={() => {
+          setIsCreateModalOpen(false);
+          setSelectedStatus(null);
+        }}
+        title={`Create Task - ${selectedStatus ? TASK_STATUS_LABELS[selectedStatus] : ''}`}
+        size="lg"
+      >
+        <TaskForm
+          onSubmit={handleSubmitTask}
+          onCancel={() => {
+            setIsCreateModalOpen(false);
+            setSelectedStatus(null);
+          }}
+          isSubmitting={isSubmitting}
+        />
+      </Modal>
     </div>
   );
 };

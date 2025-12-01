@@ -13,12 +13,18 @@ const TaskStatusChart = ({ taskStats }) => {
 
   const CustomTooltip = ({ active, payload }) => {
     if (active && payload && payload.length) {
+      const itemColor = payload[0].payload.color;
       return (
-        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-3 shadow-lg">
-          <p className="text-sm font-medium text-gray-900 dark:text-white">
+        <div 
+          className="rounded-lg p-3 shadow-lg"
+          style={{ 
+            backgroundColor: itemColor
+          }}
+        >
+          <p className="text-sm font-medium text-white">
             {payload[0].name}
           </p>
-          <p className="text-sm text-gray-600 dark:text-gray-400">
+          <p className="text-sm text-white/90">
             {payload[0].value} tasks
           </p>
         </div>
@@ -52,12 +58,21 @@ const TaskStatusChart = ({ taskStats }) => {
               fill="#8884d8"
               dataKey="value"
               label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+              style={{ outline: 'none' }}
             >
               {data.map((entry, index) => (
-                <Cell key={`cell-${index}`} fill={entry.color} />
+                <Cell 
+                  key={`cell-${index}`} 
+                  fill={entry.color}
+                  style={{ outline: 'none' }}
+                />
               ))}
             </Pie>
-            <Tooltip content={<CustomTooltip />} />
+            <Tooltip 
+              content={<CustomTooltip />}
+              wrapperStyle={{ outline: 'none' }}
+              cursor={false}
+            />
             <Legend />
           </PieChart>
         </ResponsiveContainer>

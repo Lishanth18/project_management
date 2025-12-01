@@ -1,3 +1,4 @@
+// src/hooks/index.js
 import { useState, useEffect, useCallback } from 'react';
 
 /**
@@ -193,3 +194,6 @@ export const useAsync = (asyncFunction, immediate = true) => {
 
   return { execute, status, value, error, isLoading: status === 'loading' };
 };
+
+// Export usePermissions hook
+export { usePermissions } from './userPermission';

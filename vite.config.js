@@ -18,6 +18,7 @@ export default defineConfig({
       "@utils": path.resolve(__dirname, "./src/utils"),
       "@hooks": path.resolve(__dirname, "./src/hooks"),
       "@pages": path.resolve(__dirname, "./src/components/pages"),
+      '@layouts': path.resolve(__dirname, './src/components/layout'),
     },
   },
 });

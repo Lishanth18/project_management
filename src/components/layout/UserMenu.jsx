@@ -1,16 +1,54 @@
-import { useState, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useRef, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { User, Settings, LogOut, ChevronDown } from 'lucide-react';
 import { useAuth } from '@contexts/AuthContext';
 import { useClickOutside } from '@hooks';
-import { Avatar, Badge } from '@components/common';
+import { Badge } from '@components/common';
 import { ROUTES } from '@config/constants';
 
 const UserMenu = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const [profileImage, setProfileImage] = useState(null);
   const dropdownRef = useRef(null);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Load profile image from localStorage and listen for changes
+  useEffect(() => {
+    const loadProfileImage = () => {
+      const currentUser = JSON.parse(localStorage.getItem('taskflow_current_user') || '{}');
+      if (currentUser.avatar) {
+        setProfileImage(currentUser.avatar);
+      } else {
+        setProfileImage(null);
+      }
+    };
+
+    // Load initially
+    loadProfileImage();
+
+    // Listen for storage changes (from other tabs/windows)
+    window.addEventListener('storage', loadProfileImage);
+
+    // Listen for custom event (from same tab)
+    window.addEventListener('profileImageUpdated', loadProfileImage);
+
+    return () => {
+      window.removeEventListener('storage', loadProfileImage);
+      window.removeEventListener('profileImageUpdated', loadProfileImage);
+    };
+  }, []);
+
+  // Also reload when location changes (navigation between pages)
+  useEffect(() => {
+    const currentUser = JSON.parse(localStorage.getItem('taskflow_current_user') || '{}');
+    if (currentUser.avatar) {
+      setProfileImage(currentUser.avatar);
+    } else {
+      setProfileImage(null);
+    }
+  }, [location.pathname]);
 
   useClickOutside(dropdownRef, () => setIsOpen(false));
 
@@ -44,13 +82,36 @@ const UserMenu = () => {
 
   if (!user) return null;
 
+  const getInitials = (name) => {
+    if (!name) return '';
+    const parts = name.trim().split(' ');
+    if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+    return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+  };
+
   return (
     <div className="relative" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors duration-200"
       >
-        <Avatar name={user.name} size="sm" showStatus status="online" />
+        {/* Avatar */}
+        <div className="relative">
+          {profileImage ? (
+            <img
+              src={profileImage}
+              alt={user.name}
+              className="w-8 h-8 rounded-full object-cover border-2 border-green-500"
+            />
+          ) : (
+            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center text-white font-semibold text-sm border-2 border-green-500">
+              {getInitials(user.name)}
+            </div>
+          )}
+          {/* Online status indicator */}
+          <span className="absolute bottom-0 right-0 w-2 h-2 bg-green-500 rounded-full border-2 border-white dark:border-gray-800" />
+        </div>
+
         <div className="hidden md:block text-left">
           <p className="text-sm font-medium text-gray-900 dark:text-white">
             {user.name}
@@ -67,7 +128,21 @@ const UserMenu = () => {
           {/* User Info */}
           <div className="p-4 border-b border-gray-200 dark:border-gray-700">
             <div className="flex items-center gap-3">
-              <Avatar name={user.name} size="lg" showStatus status="online" />
+              <div className="relative">
+                {profileImage ? (
+                  <img
+                    src={profileImage}
+                    alt={user.name}
+                    className="w-12 h-12 rounded-full object-cover border-2 border-green-500"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-full bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center text-white font-semibold text-lg border-2 border-green-500">
+                    {getInitials(user.name)}
+                  </div>
+                )}
+                {/* Online status indicator */}
+                <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 rounded-full border-2 border-white dark:border-gray-800" />
+              </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">
                   {user.name}

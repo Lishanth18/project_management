@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Grid, List } from 'lucide-react';
 import { useApp } from '@contexts/AppContext';
+import { usePermissions } from '@hooks';
 import { deleteTask } from '@services/task.service';
 import { TaskCard, TaskFilters } from '@components/tasks';
 import { Button, Modal, ConfirmDialog, EmptyState, Loading } from '@components/common';
@@ -13,12 +14,13 @@ import { ROUTES } from '@config/constants';
 const TaskList = () => {
   const navigate = useNavigate();
   const { tasks, refreshTasks } = useApp();
+  const permissions = usePermissions();
   const [viewMode, setViewMode] = useState('grid');
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState('');
-  const [projectFilter, setProjectFilter] = useState('');
-  const [assigneeFilter, setAssigneeFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState([]);
+  const [priorityFilter, setPriorityFilter] = useState([]);
+  const [projectFilter, setProjectFilter] = useState([]);
+  const [assigneeFilter, setAssigneeFilter] = useState([]);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState(null);
@@ -31,23 +33,42 @@ const TaskList = () => {
     setTimeout(() => setIsLoading(false), 500);
   }, []);
 
-  // Filter tasks
-  const filteredTasks = tasks.filter((task) => {
-    const matchesSearch = task.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         (task.description && task.description.toLowerCase().includes(searchTerm.toLowerCase()));
-    const matchesStatus = !statusFilter || task.status === statusFilter;
-    const matchesPriority = !priorityFilter || task.priority === priorityFilter;
-    const matchesProject = !projectFilter || task.projectId === projectFilter;
-    const matchesAssignee = !assigneeFilter || 
-                           (assigneeFilter === 'unassigned' ? !task.assigneeId : task.assigneeId === assigneeFilter);
+  // Filter tasks based on role
+  const getFilteredTasks = () => {
+    // Viewer can see ALL tasks (read-only)
+    // Admin and Manager can see all tasks
+    // Member can see only assigned tasks
+    let filteredTasks = tasks;
 
-    return matchesSearch && matchesStatus && matchesPriority && matchesProject && matchesAssignee;
-  });
+    if (permissions.isMember()) {
+      // Members see only tasks assigned to them
+      filteredTasks = tasks.filter(task => 
+        task.assigneeId === permissions.user?.id
+      );
+    }
+    // Viewers, Admins, and Managers see ALL tasks
+
+    // Apply search and filters
+    return filteredTasks.filter((task) => {
+      const matchesSearch = task.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                           (task.description && task.description.toLowerCase().includes(searchTerm.toLowerCase()));
+      
+      const matchesStatus = statusFilter.length === 0 || statusFilter.includes(task.status);
+      const matchesPriority = priorityFilter.length === 0 || priorityFilter.includes(task.priority);
+      const matchesProject = projectFilter.length === 0 || projectFilter.includes(task.projectId);
+      const matchesAssignee = assigneeFilter.length === 0 || 
+                             (assigneeFilter.includes('unassigned') && !task.assigneeId) ||
+                             assigneeFilter.includes(task.assigneeId);
+
+      return matchesSearch && matchesStatus && matchesPriority && matchesProject && matchesAssignee;
+    });
+  };
+
+  const filteredTasks = getFilteredTasks();
 
   const handleCreateTask = async (data) => {
     try {
       setIsSubmitting(true);
-      // Process tags if they're a string
       const processedData = {
         ...data,
         tags: typeof data.tags === 'string' 
@@ -87,7 +108,12 @@ const TaskList = () => {
   };
 
   const handleEdit = (task) => {
-    // Convert tags array to string for form
+    // Check if user can edit this task
+    if (!permissions.canEditTask(task)) {
+      toast.error('You do not have permission to edit this task');
+      return;
+    }
+
     const taskWithStringTags = {
       ...task,
       tags: Array.isArray(task.tags) ? task.tags.join(', ') : task.tags || '',
@@ -97,6 +123,12 @@ const TaskList = () => {
   };
 
   const handleDeleteClick = (task) => {
+    // Check if user can delete this task
+    if (!permissions.canDeleteTask()) {
+      toast.error('You do not have permission to delete tasks');
+      return;
+    }
+
     setTaskToDelete(task);
     setIsDeleteDialogOpen(true);
   };
@@ -115,10 +147,10 @@ const TaskList = () => {
 
   const handleClearFilters = () => {
     setSearchTerm('');
-    setStatusFilter('');
-    setPriorityFilter('');
-    setProjectFilter('');
-    setAssigneeFilter('');
+    setStatusFilter([]);
+    setPriorityFilter([]);
+    setProjectFilter([]);
+    setAssigneeFilter([]);
   };
 
   if (isLoading) {
@@ -130,21 +162,26 @@ const TaskList = () => {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2 ml-5">
             Tasks
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
-            Manage your tasks and track progress
+            {permissions.isViewer() 
+              ? "Browse all tasks (read-only access)" 
+              : "Manage your tasks and track progress"}
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          leftIcon={<Plus className="w-5 h-5" />}
-          onClick={() => setIsCreateModalOpen(true)}
-        >
-          New Task
-        </Button>
+        {/* Only show New Task button if user can create tasks (Not Viewer) */}
+        {permissions.canCreateTask() && (
+          <Button
+            variant="primary"
+            leftIcon={<Plus className="w-5 h-5" />}
+            onClick={() => setIsCreateModalOpen(true)}
+          >
+            New Task
+          </Button>
+        )}
       </div>
 
       {/* Filters */}
@@ -191,12 +228,14 @@ const TaskList = () => {
         <EmptyState
           title="No tasks found"
           description={
-            searchTerm || statusFilter || priorityFilter || projectFilter || assigneeFilter
+            searchTerm || statusFilter.length > 0 || priorityFilter.length > 0 || projectFilter.length > 0 || assigneeFilter.length > 0
               ? 'Try adjusting your filters'
-              : 'Get started by creating your first task'
+              : permissions.isViewer()
+                ? 'No tasks available to view'
+                : 'Get started by creating your first task'
           }
-          actionLabel="Create Task"
-          onAction={() => setIsCreateModalOpen(true)}
+          actionLabel={permissions.canCreateTask() ? "Create Task" : undefined}
+          onAction={permissions.canCreateTask() ? () => setIsCreateModalOpen(true) : undefined}
         />
       ) : (
         <div className={
@@ -215,19 +254,21 @@ const TaskList = () => {
         </div>
       )}
 
-      {/* Create Task Modal */}
-      <Modal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        title="Create New Task"
-        size="lg"
-      >
-        <TaskForm
-          onSubmit={handleCreateTask}
-          onCancel={() => setIsCreateModalOpen(false)}
-          isSubmitting={isSubmitting}
-        />
-      </Modal>
+      {/* Create Task Modal - Only if permitted */}
+      {permissions.canCreateTask() && (
+        <Modal
+          isOpen={isCreateModalOpen}
+          onClose={() => setIsCreateModalOpen(false)}
+          title="Create New Task"
+          size="lg"
+        >
+          <TaskForm
+            onSubmit={handleCreateTask}
+            onCancel={() => setIsCreateModalOpen(false)}
+            isSubmitting={isSubmitting}
+          />
+        </Modal>
+      )}
 
       {/* Edit Task Modal */}
       <Modal

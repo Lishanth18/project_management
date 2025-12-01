@@ -54,7 +54,6 @@ const TaskDetail = () => {
     const taskData = getTaskById(id);
     
     if (!taskData) {
-      toast.error('Task not found');
       navigate(ROUTES.TASKS);
       return;
     }

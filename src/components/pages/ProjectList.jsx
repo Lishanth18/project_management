@@ -2,21 +2,24 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Grid, List } from 'lucide-react';
 import { useApp } from '@contexts/AppContext';
+import { usePermissions } from '@hooks';
+import { projectDB } from '@services/indexedDB.service';
 import { deleteProject } from '@services/project.service';
+import { generateId } from '@utils/helpers';
 import { ProjectCard, ProjectFilters } from '@components/projects';
 import { Button, Modal, ConfirmDialog, EmptyState, Loading } from '@components/common';
 import ProjectForm from '@components/projects/ProjectForm';
-import { createProject, updateProject } from '@services/project.service';
 import toast from 'react-hot-toast';
 import { ROUTES } from '@config/constants';
 
 const ProjectList = () => {
   const navigate = useNavigate();
-  const { projects, refreshProjects } = useApp();
-  const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'list'
+  const { projects, refreshProjects, refreshTasks } = useApp();
+  const permissions = usePermissions();
+  const [viewMode, setViewMode] = useState('grid');
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState([]);
+  const [priorityFilter, setPriorityFilter] = useState([]);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedProject, setSelectedProject] = useState(null);
@@ -26,28 +29,71 @@ const ProjectList = () => {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // Simulate loading
     setTimeout(() => setIsLoading(false), 500);
   }, []);
 
-  // Filter projects
-  const filteredProjects = projects.filter((project) => {
-    const matchesSearch = project.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         project.description.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = !statusFilter || project.status === statusFilter;
-    const matchesPriority = !priorityFilter || project.priority === priorityFilter;
+  // Filter projects based on role
+  const getFilteredProjects = () => {
+    // Viewer can see ALL projects (read-only)
+    // Admin and Manager can see all projects
+    // Member can see projects they're part of
+    let filteredProjects = projects;
 
-    return matchesSearch && matchesStatus && matchesPriority;
-  });
+    if (permissions.isMember()) {
+      // Members see only projects they're part of
+      filteredProjects = projects.filter(p => 
+        p.teamMembers?.includes(permissions.user?.id)
+      );
+    }
+    // Viewers, Admins, and Managers see ALL projects
+
+    // Apply search and filter
+    return filteredProjects.filter((project) => {
+      const matchesSearch = project.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                           project.description.toLowerCase().includes(searchTerm.toLowerCase());
+      
+      const matchesStatus = statusFilter.length === 0 || statusFilter.includes(project.status);
+      const matchesPriority = priorityFilter.length === 0 || priorityFilter.includes(project.priority);
+
+      return matchesSearch && matchesStatus && matchesPriority;
+    });
+  };
+
+  const filteredProjects = getFilteredProjects();
 
   const handleCreateProject = async (data) => {
     try {
       setIsSubmitting(true);
-      createProject(data);
-      refreshProjects();
+      
+      const { teamMembers, ...projectData } = data;
+      
+      const newProject = {
+        id: generateId(),
+        ...projectData,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        completionPercentage: 0,
+      };
+
+      await projectDB.add(newProject);
+      
+      if (teamMembers && Array.isArray(teamMembers)) {
+        const { projectMembersDB } = await import('@services/indexedDB.service');
+        for (const userId of teamMembers) {
+          try {
+            await projectMembersDB.add(newProject.id, userId, 'member');
+          } catch (error) {
+            console.warn(`Could not add member ${userId}`);
+          }
+        }
+      }
+      
+      await refreshProjects();
       setIsCreateModalOpen(false);
       toast.success('Project created successfully!');
+      navigate(`/projects/${newProject.id}`);
     } catch (error) {
+      console.error('Error creating project:', error);
       toast.error('Failed to create project');
     } finally {
       setIsSubmitting(false);
@@ -57,12 +103,36 @@ const ProjectList = () => {
   const handleUpdateProject = async (data) => {
     try {
       setIsSubmitting(true);
-      updateProject(selectedProject.id, data);
-      refreshProjects();
+      
+      const { teamMembers, ...projectData } = data;
+      
+      const updatedProject = {
+        ...selectedProject,
+        ...projectData,
+        updatedAt: new Date().toISOString(),
+      };
+      
+      await projectDB.update(updatedProject);
+      
+      if (teamMembers && Array.isArray(teamMembers)) {
+        const { projectMembersDB } = await import('@services/indexedDB.service');
+        await projectMembersDB.clearProjectMembers(selectedProject.id);
+        
+        for (const userId of teamMembers) {
+          try {
+            await projectMembersDB.add(selectedProject.id, userId, 'member');
+          } catch (error) {
+            console.warn(`Could not add member ${userId}`);
+          }
+        }
+      }
+      
+      await refreshProjects();
       setIsEditModalOpen(false);
       setSelectedProject(null);
       toast.success('Project updated successfully!');
     } catch (error) {
+      console.error('Error updating project:', error);
       toast.error('Failed to update project');
     } finally {
       setIsSubmitting(false);
@@ -81,20 +151,26 @@ const ProjectList = () => {
 
   const handleDeleteConfirm = async () => {
     try {
-      deleteProject(projectToDelete.id);
-      refreshProjects();
+      await deleteProject(projectToDelete.id);
+      await refreshProjects();
       setIsDeleteDialogOpen(false);
       setProjectToDelete(null);
       toast.success('Project deleted successfully!');
     } catch (error) {
+      console.error('Error deleting project:', error);
       toast.error('Failed to delete project');
     }
   };
 
   const handleClearFilters = () => {
     setSearchTerm('');
-    setStatusFilter('');
-    setPriorityFilter('');
+    setStatusFilter([]);
+    setPriorityFilter([]);
+  };
+
+  const handleTaskAdded = async () => {
+    await refreshTasks();
+    await refreshProjects();
   };
 
   if (isLoading) {
@@ -106,21 +182,26 @@ const ProjectList = () => {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2 ml-5">
             Projects
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
-            Manage your projects and track progress
+            {permissions.isViewer() 
+              ? "Browse all projects (read-only access)" 
+              : "Manage your projects and track progress"}
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          leftIcon={<Plus className="w-5 h-5" />}
-          onClick={() => setIsCreateModalOpen(true)}
-        >
-          New Project
-        </Button>
+        {/* Only show New Project button if user can create projects (Not Viewer or Member) */}
+        {permissions.canCreateProject() && (
+          <Button
+            variant="primary"
+            leftIcon={<Plus className="w-5 h-5" />}
+            onClick={() => setIsCreateModalOpen(true)}
+          >
+            New Project
+          </Button>
+        )}
       </div>
 
       {/* Filters */}
@@ -163,12 +244,14 @@ const ProjectList = () => {
         <EmptyState
           title="No projects found"
           description={
-            searchTerm || statusFilter || priorityFilter
+            searchTerm || statusFilter.length > 0 || priorityFilter.length > 0
               ? 'Try adjusting your filters'
-              : 'Get started by creating your first project'
+              : permissions.isViewer()
+                ? 'No projects available to view'
+                : 'Get started by creating your first project'
           }
-          actionLabel="Create Project"
-          onAction={() => setIsCreateModalOpen(true)}
+          actionLabel={permissions.canCreateProject() ? "Create Project" : undefined}
+          onAction={permissions.canCreateProject() ? () => setIsCreateModalOpen(true) : undefined}
         />
       ) : (
         <div className={
@@ -182,24 +265,27 @@ const ProjectList = () => {
               project={project}
               onEdit={handleEdit}
               onDelete={handleDeleteClick}
+              onTaskAdded={handleTaskAdded} 
             />
           ))}
         </div>
       )}
 
-      {/* Create Project Modal */}
-      <Modal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        title="Create New Project"
-        size="lg"
-      >
-        <ProjectForm
-          onSubmit={handleCreateProject}
-          onCancel={() => setIsCreateModalOpen(false)}
-          isSubmitting={isSubmitting}
-        />
-      </Modal>
+      {/* Create Project Modal - Only if permitted */}
+      {permissions.canCreateProject() && (
+        <Modal
+          isOpen={isCreateModalOpen}
+          onClose={() => setIsCreateModalOpen(false)}
+          title="Create New Project"
+          size="lg"
+        >
+          <ProjectForm
+            onSubmit={handleCreateProject}
+            onCancel={() => setIsCreateModalOpen(false)}
+            isSubmitting={isSubmitting}
+          />
+        </Modal>
+      )}
 
       {/* Edit Project Modal */}
       <Modal

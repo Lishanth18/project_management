@@ -1,12 +1,35 @@
+import { useEffect } from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from '@contexts/AuthContext';
 import { ThemeProvider } from '@contexts/ThemeContext';
 import { AppProvider } from '@contexts/AppContext';
 import AppRoutes from "@routes/AppRoutes.jsx";
-
+import { initDB, migrateFromLocalStorage } from '@services/indexedDB.service';
 
 function App() {
+  useEffect(() => {
+    // Initialize IndexedDB when app starts
+    const initializeDatabase = async () => {
+      try {
+        await initDB();
+        console.log('✅ IndexedDB initialized');
+        
+        // Check if we need to migrate from localStorage
+        const migrated = localStorage.getItem('indexeddb_migrated');
+        if (!migrated) {
+          await migrateFromLocalStorage();
+          localStorage.setItem('indexeddb_migrated', 'true');
+          console.log('✅ Data migrated from localStorage to IndexedDB');
+        }
+      } catch (error) {
+        console.error('❌ Failed to initialize IndexedDB:', error);
+      }
+    };
+
+    initializeDatabase();
+  }, []);
+
   return (
     <>
       <BrowserRouter>
